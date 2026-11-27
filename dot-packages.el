@@ -285,20 +285,29 @@
 (add-hook 'gfm-mode-hook 'visual-line-mode)
 
 (defun mdtrap ()
-  "Generate a markdown transcript from a GUID at point."
+  "Generate a markdown transcript from a GUID at point.
+The GUID is looked up as a Google Antigravity conversation ID or as a
+Claude Code session ID, whichever has a transcript on this machine."
   (interactive)
   (let* ((guid (or (thing-at-point 'uuid t)
                    (save-excursion
                      (skip-chars-backward "0-9a-fA-F-")
                      (buffer-substring-no-properties
                       (point) (progn (skip-chars-forward "0-9a-fA-F-") (point))))))
-         (transcript
-          (expand-file-name
-           (format "~/.gemini/jetski/brain/%s/.system_generated/logs/transcript_full.jsonl" guid)))
+         (candidates
+          (cons
+           ;; Google Antigravity
+           (expand-file-name
+            (format "~/.gemini/jetski/brain/%s/.system_generated/logs/transcript_full.jsonl" guid))
+           ;; Claude Code: one project directory per working directory.
+           (file-expand-wildcards
+            (expand-file-name (format "~/.claude/projects/*/%s.jsonl" guid)))))
+         (transcript (seq-find #'file-exists-p candidates))
          (script (concat emacs-root "tools/transcript_to_md.py"))
          (buf (get-buffer-create (format "*%s-transcript*" guid))))
-    (unless (file-exists-p transcript)
-      (user-error "Transcript not found: %s" transcript))
+    (unless transcript
+      (user-error "Transcript not found for %s (looked in %s)"
+                  guid (string-join candidates ", ")))
     (with-current-buffer buf
       ;; 1. Enable major mode first (this resets local variables)
       (markdown-mode)

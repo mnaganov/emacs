@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert Jetski transcript.jsonl into a clean Markdown document."""
+"""Convert a Jetski or Claude Code transcript .jsonl into a clean Markdown document."""
 
 import argparse
 import io
@@ -19,6 +19,48 @@ def extract_user_text(raw_content: str, clean_tags: bool = True) -> str:
   return raw_content.strip()
 
 
+def _claude_text(content) -> str:
+  """Joins the text blocks of a Claude Code message content."""
+  if isinstance(content, str):
+    return content.strip()
+  return "\n\n".join(
+      block.get("text", "").strip()
+      for block in content
+      if isinstance(block, dict) and block.get("type") == "text"
+  ).strip()
+
+
+def _claude_user_text(content) -> str:
+  """Extracts the user-visible text of a Claude Code user message."""
+  text = _claude_text(content)
+  # Output of local slash commands is not part of the conversation.
+  if text.startswith(("<local-command-stdout>", "<local-command-caveat>")):
+    return ""
+  # Slash commands are recorded as XML-like tags, show them as typed.
+  name = re.search(r"<command-name>(.*?)</command-name>", text, re.DOTALL)
+  if name:
+    args = re.search(r"<command-args>(.*?)</command-args>", text, re.DOTALL)
+    return f"{name.group(1).strip()} {args.group(1).strip() if args else ''}".strip()
+  return text
+
+
+def _claude_entry_to_step(entry):
+  """Maps a Claude Code transcript entry to a (role, text) pair or None."""
+  entry_type = entry.get("type")
+  if entry_type not in ("user", "assistant") or entry.get("isSidechain"):
+    return None
+  message = entry.get("message") or {}
+  content = message.get("content", "")
+  if entry_type == "assistant":
+    # Thinking and tool calls are skipped, only the replies are kept.
+    return ("assistant", _claude_text(content))
+  # Skip tool results, system reminders, hand-backs and task notifications.
+  origin = entry.get("origin")
+  if entry.get("isMeta") or (origin and origin.get("kind") != "human"):
+    return None
+  return ("user", _claude_user_text(content))
+
+
 def convert_transcript_to_markdown(
     input_stream,
     output_stream,
@@ -33,6 +75,18 @@ def convert_transcript_to_markdown(
     try:
       step = json.loads(line)
     except json.JSONDecodeError:
+      continue
+
+    # Claude Code transcripts: entries carry a "message" instead of "source".
+    if "message" in step:
+      claude_step = _claude_entry_to_step(step)
+      if claude_step and claude_step[1]:
+        role, text = claude_step
+        output_stream.write("## 👤 User\n\n" if role == "user" else "## 🤖 Assistant\n\n")
+        timestamp = step.get("timestamp", "")
+        if include_metadata and timestamp:
+          output_stream.write(f"> *{timestamp}*\n\n")
+        output_stream.write(f"{text}\n\n---\n\n")
       continue
 
     source = step.get("source")
