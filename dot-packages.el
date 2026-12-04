@@ -172,6 +172,47 @@
 (advice-add 'eat--t-report-foreground-color :override #'my-eat-report-black-foreground)
 (advice-add 'eat--t-report-background-color :override #'my-eat-report-white-background)
 
+;; Expose the active agent session ID in `list-buffers-directory' so
+;; `ibuffer' (and `list-buffers') show it in Filename/Process.
+;; Matches status lines like: "4f6993b8-... / Gemini 4 Neon / 12%".
+(defconst my-eat-agent-sep " / "
+  "Field separator in the agent status line.")
+
+(defconst my-eat-agent-status-regexp
+  (rx (group (= 8 hex) "-" (= 4 hex) "-" (= 4 hex) "-" (= 4 hex) "-" (= 12 hex))
+      (literal my-eat-agent-sep) (+ (not "\n"))
+      (literal my-eat-agent-sep) (+ digit) (optional "." (+ digit)) "%")
+  "Regexp matching the agent status line `<uuid> / <model> / <pct>%' in Eat.")
+
+(defun my-eat-agent-session-id ()
+  "Return the agent session UUID from the visible Eat display, or nil."
+  (when (and (derived-mode-p 'eat-mode) eat-terminal)
+    (save-restriction
+      (widen)
+      (save-excursion
+        (save-match-data
+          (let ((beg (eat-term-display-beginning eat-terminal))
+                (end (eat-term-end eat-terminal)))
+            (and beg end (< beg end)
+                 (progn (goto-char end)
+                        (search-backward my-eat-agent-sep beg t))
+                 (progn (goto-char end)
+                        (re-search-backward my-eat-agent-status-regexp beg t))
+                 (match-string-no-properties 1))))))))
+
+(defun my-eat-update-agent-id ()
+  "Update `list-buffers-directory' from the active agent status line."
+  (let ((id (my-eat-agent-session-id)))
+    (unless (equal list-buffers-directory id)
+      (setq-local list-buffers-directory id))))
+
+(defun my-eat-clear-agent-id (_process)
+  "Clear `list-buffers-directory' when the Eat process exits."
+  (setq-local list-buffers-directory nil))
+
+(add-hook 'eat-update-hook #'my-eat-update-agent-id)
+(add-hook 'eat-exit-hook #'my-eat-clear-agent-id)
+
 ;; == Other packages ==
 
 ;; Fill-Column-Indicator
