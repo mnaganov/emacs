@@ -27,6 +27,11 @@ case "$TERM" in
     xterm*|rxvt*) PS1="\[\e]0;\u@\h: \w\a\]$PS1";;
 esac
 
+# Report the current directory to Emacs Eat (OSC 51 ; e ; A ; host ; path).
+case "$TERM" in
+    eat-*) PROMPT_COMMAND='printf "\e]51;e;A;%s;%s\e\\" "$(printf %s "$HOSTNAME" | base64)" "$(printf %s "$PWD" | base64)"';;
+esac
+
 if [ -f ~/.bash_aliases ]; then
     . ~/.bash_aliases
 fi
