@@ -89,6 +89,9 @@
 (setq-default bidi-paragraph-direction 'left-to-right)
 (setq bidi-inhibit-bpa t)
 
+;; Use standard `kill-line` even with line wrapping
+(define-key visual-line-mode-map [remap kill-line] nil)
+
 ;; Max out buffering of process outputs to reduce flickering
 ;; Should not exceed /proc/sys/fs/pipe-max-size
 (setq read-process-output-max (* 1024 1024))
