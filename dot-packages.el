@@ -337,17 +337,19 @@ the ID appeared."
 (add-to-list 'auto-mode-alist '("README\\.md\\'" . gfm-mode))
 (add-hook 'gfm-mode-hook 'visual-line-mode)
 
-(defun mdtrap ()
-  "Generate a markdown transcript from a GUID at point.
+(defconst mdtrap--buffer-format "*%s-transcript*"
+  "Format string for `mdtrap' buffer names.")
+
+(defun mdtrap (guid)
+  "Return a markdown transcript buffer for GUID.
 The GUID is looked up as a Google Antigravity conversation ID or as a
 Claude Code session ID, whichever has a transcript on this machine."
-  (interactive)
-  (let* ((guid (or (thing-at-point 'uuid t)
-                   (save-excursion
-                     (skip-chars-backward "0-9a-fA-F-")
-                     (buffer-substring-no-properties
-                      (point) (progn (skip-chars-forward "0-9a-fA-F-") (point))))))
-         (candidates
+  (or (get-buffer (format mdtrap--buffer-format guid))
+      (mdtrap--create guid)))
+
+(defun mdtrap--create (guid)
+  "Create and populate a markdown transcript buffer for GUID."
+  (let* ((candidates
           (cons
            ;; Google Antigravity
            (expand-file-name
@@ -355,27 +357,107 @@ Claude Code session ID, whichever has a transcript on this machine."
            ;; Claude Code: one project directory per working directory.
            (file-expand-wildcards
             (expand-file-name (format "~/.claude/projects/*/%s.jsonl" guid)))))
-         (transcript (seq-find #'file-exists-p candidates))
+         (transcript (or (seq-find #'file-exists-p candidates)
+                         (user-error "Transcript not found for %s (looked in %s)"
+                                     guid (string-join candidates ", "))))
          (script (concat emacs-root "tools/transcript_to_md.py"))
-         (buf (get-buffer-create (format "*%s-transcript*" guid))))
-    (unless transcript
-      (user-error "Transcript not found for %s (looked in %s)"
-                  guid (string-join candidates ", ")))
-    (with-current-buffer buf
-      ;; 1. Enable major mode first (this resets local variables)
-      (markdown-mode)
-      ;; 2. Set buffer-local variables
-      (setq-local mdtrap--script script)
-      (setq-local mdtrap--transcript transcript)
-      ;; 3. Setup revert function
-      (setq-local revert-buffer-function
-                  (lambda (&rest _)
-                    (let ((inhibit-read-only t))
-                      (erase-buffer)
-                      (call-process mdtrap--script nil t nil mdtrap--transcript))))
-      ;; 4. Execute for the first time
-      (funcall revert-buffer-function))
-    (pop-to-buffer buf)))
+         (buf (get-buffer-create (format mdtrap--buffer-format guid)))
+         (ok nil))
+    (unwind-protect
+        (progn
+          (mdtrap--populate buf script transcript)
+          (setq ok t)
+          buf)
+      (unless ok
+        (kill-buffer buf)))))
+
+(defun mdtrap--populate (buf script transcript)
+  "Populate BUF with markdown rendered by SCRIPT from TRANSCRIPT."
+  (with-current-buffer buf
+    ;; 1. Enable major mode first (this resets local variables)
+    (markdown-mode)
+    ;; 2. Set buffer-local variables
+    (setq-local mdtrap--script script)
+    (setq-local mdtrap--transcript transcript)
+    ;; 3. Setup revert function
+    (setq-local revert-buffer-function
+                (lambda (&rest _)
+                  (let ((inhibit-read-only t))
+                    (erase-buffer)
+                    (call-process mdtrap--script nil t nil mdtrap--transcript))))
+    ;; 4. Execute for the first time
+    (funcall revert-buffer-function)))
+
+;; Toggle between an Eat agent buffer and its markdown transcript.
+;;
+;;   Eat buffer  --[ C-c o: my-eat-update-agent-id -> mdtrap ]-->  *<id>-transcript*
+;;   Eat buffer <--[ C-c o: my-eat-refresh-agent-ids -> match ]--  *<id>-transcript*
+;;
+;; Transcript buffers keep `my-eat--session-id' and a child keymap of
+;; `markdown-mode-map' so `C-c o' is scoped to them and survives revert.
+
+(defconst my-eat--toggle-key (kbd "C-c o")
+  "Key sequence to toggle between Eat and its markdown transcript.")
+
+(defvar-local my-eat--session-id nil
+  "Agent session ID associated with this transcript buffer.")
+
+(defvar my-eat--transcript-map nil
+  "Child keymap of `markdown-mode-map' for `mdtrap' transcript buffers.")
+
+(defun my-eat--setup-transcript (buf id)
+  "Configure transcript buffer BUF for session ID without altering text."
+  (unless my-eat--transcript-map
+    (require 'markdown-mode)
+    (let ((map (make-sparse-keymap)))
+      (set-keymap-parent map markdown-mode-map)
+      (define-key map my-eat--toggle-key #'my-eat-toggle-transcript)
+      (setq my-eat--transcript-map map)))
+  (with-current-buffer buf
+    (setq-local my-eat--session-id id)
+    (use-local-map my-eat--transcript-map)))
+
+(defun my-eat--live-buffer (id)
+  "Return the live Eat buffer running session ID, or nil."
+  (seq-find (lambda (buf)
+              (with-current-buffer buf
+                (and (derived-mode-p 'eat-mode)
+                     eat-terminal
+                     (process-live-p (get-buffer-process buf))
+                     (equal list-buffers-directory id))))
+            (buffer-list)))
+
+(defun my-eat--show-here (buf)
+  "Show BUF in the selected window without splitting or using another."
+  (let ((switch-to-buffer-obey-display-actions nil))
+    (switch-to-buffer buf nil t)))
+
+(defun my-eat--to-transcript ()
+  "Switch the selected window from an Eat buffer to its transcript."
+  (my-eat-update-agent-id)
+  (let* ((id (or list-buffers-directory
+                 (user-error "No agent session ID in this Eat buffer")))
+         (buf (mdtrap id)))
+    (my-eat--setup-transcript buf id)
+    (my-eat--show-here buf)))
+
+(defun my-eat--to-eat ()
+  "Switch the selected window from a transcript buffer to its Eat buffer."
+  (my-eat-refresh-agent-ids)
+  (let ((buf (or (my-eat--live-buffer my-eat--session-id)
+                 (user-error "No live Eat buffer for session %s"
+                             my-eat--session-id))))
+    (my-eat--show-here buf)))
+
+(defun my-eat-toggle-transcript ()
+  "Flip the selected window between an Eat session and its transcript."
+  (interactive)
+  (cond
+   ((derived-mode-p 'eat-mode) (my-eat--to-transcript))
+   (my-eat--session-id (my-eat--to-eat))
+   (t (user-error "Not in an Eat or transcript buffer"))))
+
+(define-key eat-mode-map my-eat--toggle-key #'my-eat-toggle-transcript)
 
 ;; String Inflection: switch between various naming styles.
 (require 'string-inflection)
