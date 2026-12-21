@@ -73,6 +73,9 @@
 (add-hook 'compilation-mode-hook 'my-compile-mode-tweaks)
 (require 'comint)
 (add-hook 'comint-mode-hook 'my-turn-off-slow-funcs)
+;; Keep undo in shell-mode: needed for editing input. `shell' enters
+;; plain comint-mode first, so the hook above has already disabled it.
+(add-hook 'shell-mode-hook 'buffer-enable-undo)
 (add-hook 'comint-mode-hook
           (lambda ()
             ;; For "compile with comint" only
