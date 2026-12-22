@@ -110,7 +110,6 @@
       (funcall startup-cmd)
       (comint-send-input nil t))))
 (open-shell-buffer "=tokay=" (lambda() (insert-file-contents "~/screen/tokay.cfg" nil)))
-(open-shell-buffer "=husky=" (lambda() (insert-file-contents "~/screen/husky.cfg" nil)))
 (open-shell-buffer "=blazer=" (lambda() (insert-file-contents "~/screen/blazer.cfg" nil)))
 (open-shell-buffer "=cuttlefish=" (lambda() (insert-file-contents "~/screen/cuttlefish.cfg" nil)))
 
