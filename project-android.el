@@ -112,6 +112,7 @@
 (open-shell-buffer "=tokay=" (lambda() (insert-file-contents "~/screen/tokay.cfg" nil)))
 (open-shell-buffer "=blazer=" (lambda() (insert-file-contents "~/screen/blazer.cfg" nil)))
 (open-shell-buffer "=cuttlefish=" (lambda() (insert-file-contents "~/screen/cuttlefish.cfg" nil)))
+(open-shell-buffer "*tasks*" (lambda() (insert "cd ~/task-tracker")))
 
 ;; When launching 'eat' from the Android source directory, execute the setup script
 (defun my-eat-exec-hook (process)
