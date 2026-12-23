@@ -6672,6 +6672,7 @@ mouse-2: Switch to line mode, mouse-3: Switch to emacs mode"
                '("["
                  (:propertize
                   "line"
+                  face (:foreground "red")
                   help-echo "mouse-1: Switch to semi char mode, \
 mouse-2: Switch to emacs mode, mouse-3: Switch to char mode"
                   mouse-face mode-line-highlight
@@ -6687,6 +6688,7 @@ mouse-2: Switch to emacs mode, mouse-3: Switch to char mode"
                '("["
                  (:propertize
                   "emacs"
+                  face (:foreground "blue")
                   help-echo "mouse-1: Switch to semi char mode, \
 mouse-3: Switch to char mode"
                   mouse-face mode-line-highlight
@@ -7790,6 +7792,7 @@ symbol `buffer', in which case the point of current buffer is set."
                   `("["
                     (:propertize
                      "emacs"
+                     face (:foreground "blue")
                      help-echo
                      ,(concat "mouse-1: Switch to semi-char mode, "
                               "mouse-3: Switch to char mode")
