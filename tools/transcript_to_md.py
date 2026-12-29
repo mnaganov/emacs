@@ -54,6 +54,9 @@ def _claude_entry_to_step(entry):
   if entry_type == "assistant":
     # Thinking and tool calls are skipped, only the replies are kept.
     return ("assistant", _claude_text(content))
+  # Skip the conversation summaries inserted by /compact and auto-compaction.
+  if entry.get("isCompactSummary"):
+    return None
   # Skip tool results, system reminders, hand-backs and task notifications.
   origin = entry.get("origin")
   if entry.get("isMeta") or (origin and origin.get("kind") != "human"):
