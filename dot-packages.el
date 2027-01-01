@@ -171,6 +171,13 @@
            "\e]11;rgb:ffff/ffff/ffff\e\\"))
 (advice-add 'eat--t-report-foreground-color :override #'my-eat-report-black-foreground)
 (advice-add 'eat--t-report-background-color :override #'my-eat-report-white-background)
+;; Claude Code drops all text attributes, including bold, when it
+;; thinks that the terminal has no colors, as is the case for `eat-mono'.
+(defun my-eat-exec-force-color (fn &rest args)
+  "Call `eat-exec' (FN) with ARGS, with FORCE_COLOR=1 in the environment."
+  (let ((process-environment (cons "FORCE_COLOR=1" process-environment)))
+    (apply fn args)))
+(advice-add 'eat-exec :around #'my-eat-exec-force-color)
 
 ;; Expose the active agent session ID in `list-buffers-directory' so
 ;; `ibuffer' (and `list-buffers') show it in Filename/Process.
